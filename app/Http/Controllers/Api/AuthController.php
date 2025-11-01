@@ -16,12 +16,17 @@ class AuthController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
             'password' => 'required|string|min:8|confirmed',
+            'role' => 'required|in:superadmin,admin,client',
+            'platform' => 'required|in:web,mobile',
+
         ]);
 
         $user = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => Hash::make($validated['password']),
+            'role' => $request->role,
+            'platform' => $request->platform,
         ]);
 
         $token = $user->createToken('auth_token')->plainTextToken;
@@ -39,6 +44,7 @@ class AuthController extends Controller
         $request->validate([
             'email' => 'required|email',
             'password' => 'required',
+            'platform' => 'required|in:web,mobile',
         ]);
 
         $user = User::where('email', $request->email)->first();
@@ -48,8 +54,16 @@ class AuthController extends Controller
                 'email' => ['The provided credentials are incorrect.'],
             ]);
         }
+        if ($user->role === 'admin' && $request->platform !== 'web') {
+            return response()->json(['message' => 'Admins can only login via web'], 403);
+        }
 
-        $token = $user->createToken('auth_token')->plainTextToken;
+        if (in_array($user->role, ['superadmin', 'client']) && $request->platform !== 'mobile') {
+            return response()->json(['message' => 'This role can only login via mobile'], 403);
+        }
+
+
+       $token = $user->createToken('auth_token', [$user->role])->plainTextToken;
 
         return response()->json([
             'message' => 'Login successful',
